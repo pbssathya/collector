@@ -1,5 +1,5 @@
 from datetime import datetime
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import fitz
 
@@ -81,9 +81,11 @@ def test_preacquired_document_reuses_kerala_parser_without_retrieval():
 
 def test_ingestion_preserves_document_provenance_when_stored():
     document = acquired_document(b"complete raw bytes")
-    connector = Mock()
-    connector.__class__.__name__ = "TestDomainConnector"
-    connector.parse.return_value = {"parsed": True}
+    class TestDomainConnector:
+        def parse(self, content):
+            return {"parsed": True}
+
+    connector = TestDomainConnector()
 
     saved = {}
 
@@ -116,9 +118,11 @@ def test_ingestion_preserves_document_provenance_when_stored():
 
 def test_ingestion_does_not_invent_missing_source_identifier():
     document = acquired_document(b"raw")
-    connector = Mock()
-    connector.__class__.__name__ = "TestDomainConnector"
-    connector.parse.return_value = {"parsed": True}
+    class TestDomainConnector:
+        def parse(self, content):
+            return {"parsed": True}
+
+    connector = TestDomainConnector()
 
     with patch("collector.collect.DomainRegistry.get_connector", return_value=connector):
         report = ingest_document("test/domain", document, source=None, store=False)
