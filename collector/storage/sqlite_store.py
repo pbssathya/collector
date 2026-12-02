@@ -52,7 +52,9 @@ class SQLiteKnowledgeStore(KnowledgeStore):
         cursor = conn.cursor()
 
         # Serialize data
-        raw_json = json.dumps(record.raw_data, default=str)
+        # SQLite accepts BLOBs in this column without a schema migration.
+        # Keep legacy JSON rows readable and preserve new binary material exactly.
+        raw_json = record.raw_data if isinstance(record.raw_data, bytes) else json.dumps(record.raw_data, default=str)
         parsed_json = json.dumps(record.parsed_data, default=str) if record.parsed_data else None
         metadata_json = json.dumps(record.metadata, default=str) if record.metadata else "{}"
 
@@ -136,7 +138,7 @@ class SQLiteKnowledgeStore(KnowledgeStore):
         record = KnowledgeRecord(
             source=source,
             collected_at=datetime.fromisoformat(collected_at),
-            raw_data=json.loads(raw_data),
+            raw_data=raw_data if isinstance(raw_data, bytes) else json.loads(raw_data),
             parsed_data=json.loads(parsed_data) if parsed_data else None,
             metadata=json.loads(metadata) if metadata else {},
         )
