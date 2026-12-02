@@ -67,19 +67,39 @@ def collect(domain_path: str, source: str, store: bool = True, requester: Option
             input_mode="connector_retrieval",
         )
 
-    return _process_document(
-        domain_path=domain_path,
-        source=source,
-        requested_at=requested_at,
-        requester=requester,
-        run_id=run_id,
-        start_time=start_time,
-        connector=connector,
-        doc=doc,
-        store=store,
-        input_mode="connector_retrieval",
-        initial_events=[],
-    )
+    try:
+        return _process_document(
+            domain_path=domain_path,
+            source=source,
+            requested_at=requested_at,
+            requester=requester,
+            run_id=run_id,
+            start_time=start_time,
+            connector=connector,
+            doc=doc,
+            store=store,
+            input_mode="connector_retrieval",
+            initial_events=[],
+        )
+    except Exception as exc:
+        events = [{
+            "type": "collector_error",
+            "message": str(exc),
+            "timestamp": datetime.now().isoformat() + "Z",
+        }]
+        return _create_failed_report(
+            domain_path,
+            source,
+            requested_at,
+            requester,
+            run_id,
+            events,
+            error=str(exc),
+            document=doc,
+            connector_used=connector.__class__.__name__,
+            start_time=start_time,
+            input_mode="connector_retrieval",
+        )
 
 
 def ingest_document(
@@ -130,19 +150,39 @@ def ingest_document(
         "timestamp": datetime.now().isoformat() + "Z",
     }]
 
-    return _process_document(
-        domain_path=domain_path,
-        source=source,
-        requested_at=requested_at,
-        requester=requester,
-        run_id=run_id,
-        start_time=start_time,
-        connector=connector,
-        doc=document,
-        store=store,
-        input_mode="pre_acquired_document",
-        initial_events=events,
-    )
+    try:
+        return _process_document(
+            domain_path=domain_path,
+            source=source,
+            requested_at=requested_at,
+            requester=requester,
+            run_id=run_id,
+            start_time=start_time,
+            connector=connector,
+            doc=document,
+            store=store,
+            input_mode="pre_acquired_document",
+            initial_events=events,
+        )
+    except Exception as exc:
+        events.append({
+            "type": "document_ingestion_error",
+            "message": str(exc),
+            "timestamp": datetime.now().isoformat() + "Z",
+        })
+        return _create_failed_report(
+            domain_path,
+            source,
+            requested_at,
+            requester,
+            run_id,
+            events,
+            error=str(exc),
+            document=document,
+            connector_used=connector.__class__.__name__,
+            start_time=start_time,
+            input_mode="pre_acquired_document",
+        )
 
 
 def _process_document(
@@ -158,7 +198,7 @@ def _process_document(
     input_mode: str,
     initial_events: list[dict],
 ) -> dict:
-    """Parse, optionally store, and report a Document without acquiring it."""
+    """Parse, optionally store, and report a Document after acquisition."""
     events = list(initial_events)
 
     if not doc:
@@ -199,7 +239,7 @@ def _process_document(
             input_mode=input_mode,
         )
 
-    if doc.metadata.get("source_state") == "not_published":
+    if input_mode == "connector_retrieval" and doc.metadata.get("source_state") == "not_published":
         events.append({
             "type": "source_not_published",
             "message": "Requested source is not present in official published-source evidence",
