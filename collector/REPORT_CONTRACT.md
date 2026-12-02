@@ -50,3 +50,16 @@ The report is a JSON object with the following structure:
   }
 }
 ```
+
+## Input modes and Document provenance
+
+The report remains version 1.0.0. Additive execution and metadata fields identify how the raw Document entered the processing path:
+
+- `execution.input_mode` is `connector_retrieval` for normal collection or `pre_acquired_document` for public Document ingestion.
+- `metadata.source_url` is the Document's original source identity.
+- `metadata.document` preserves the supplied Document acquisition observations: `id`, `retrieved_at`, `connector_id`, `status_code`, `duration_ms`, `redirects`, and arbitrary `metadata`.
+- A pre-acquired ingestion may leave `request.source` as `null` when no truthful domain source identifier is known.
+- The `document_ingested` event records the current ingestion action only. It does not assert that Collector retrieved the material.
+
+These fields are additive; existing report fields and connector-driven collection remain supported.
+
