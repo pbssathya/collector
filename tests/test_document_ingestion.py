@@ -9,6 +9,11 @@ from collector.contracts.document import Document
 
 KERALA_DOMAIN = "games/chance/lottery/kerala"
 
+class TestDomainConnector:
+    def parse(self, content):
+        return {"parsed": True}
+
+
 
 def make_pdf() -> bytes:
     pdf = fitz.open()
@@ -81,10 +86,6 @@ def test_preacquired_document_reuses_kerala_parser_without_retrieval():
 
 def test_ingestion_preserves_document_provenance_when_stored():
     document = acquired_document(b"complete raw bytes")
-    class TestDomainConnector:
-        def parse(self, content):
-            return {"parsed": True}
-
     connector = TestDomainConnector()
 
     saved = {}
@@ -118,10 +119,6 @@ def test_ingestion_preserves_document_provenance_when_stored():
 
 def test_ingestion_does_not_invent_missing_source_identifier():
     document = acquired_document(b"raw")
-    class TestDomainConnector:
-        def parse(self, content):
-            return {"parsed": True}
-
     connector = TestDomainConnector()
 
     with patch("collector.collect.DomainRegistry.get_connector", return_value=connector):
