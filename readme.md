@@ -25,6 +25,50 @@ The Knowledge Store is the contract between Collector and its consumers. Collect
 
 The default SQLite implementation creates `knowledge.db` at runtime when no alternate database path is supplied. That runtime database is local state and is not tracked by the repository.
 
+## Previously Acquired Documents
+
+Collector can process a Document that was acquired before the current Collector run without performing retrieval again. This reuses the registered domain parser, standard report, complete raw preservation, and optional Knowledge Store.
+
+```python
+from datetime import datetime
+from collector.collect import ingest_document
+from collector.contracts.document import Document
+
+document = Document(
+    id="official-publication-uuid",
+    source_url="https://official-government.example/publication/official-publication-uuid",
+    retrieved_at=datetime.fromisoformat("2026-12-02T18:30:00"),
+    content=pdf_bytes,
+    run_id="acquisition-workflow-run",
+    connector_id="human-assisted-download",
+    content_type="application/pdf",
+    metadata={
+        "acquisition_location": "/downloads/result.pdf",
+        "acquisition_method": "human-assisted download",
+    },
+)
+
+report = ingest_document(
+    "games/chance/lottery/kerala",
+    document,
+    source=None,
+    store=False,
+    requester="photosynthesis",
+)
+```
+
+For this path:
+
+- no Connector retrieval is performed;
+- `source` may be `None` when a domain-specific source identifier is not actually known;
+- `Document.source_url` is the original source identity, not the local download path;
+- local acquisition location and other observations belong in `Document.metadata`;
+- `Document.retrieved_at` must be the actual acquisition time supplied by the caller;
+- Collector propagates the Document acquisition observations into `metadata.document`;
+- the execution receipt uses `input_mode: "pre_acquired_document"` and records a `document_ingested` event rather than fabricating retrieval activity.
+
+Callers are responsible for supplying only acquisition facts they actually possess. Previously acquired document ingestion does not resolve missing source identifiers or namespace mappings.
+
 ## Status
 
 ✅ **Collector 1.0.0 — Stable Cell**
