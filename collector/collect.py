@@ -8,7 +8,7 @@ import sys
 import json
 import uuid
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from collector.storage.sqlite_store import SQLiteKnowledgeStore
@@ -21,7 +21,7 @@ def collect(domain_path: str, source: str, store: bool = True, requester: Option
     """Collect through a domain connector and return a standardized report."""
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     start_time = time.time()
-    requested_at = datetime.now().isoformat() + "Z"
+    requested_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     registry = DomainRegistry()
     connector = registry.get_connector(domain_path)
@@ -30,7 +30,7 @@ def collect(domain_path: str, source: str, store: bool = True, requester: Option
         events = [{
             "type": "domain_not_found",
             "message": f"Unknown domain: {domain_path}",
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }]
         return _create_failed_report(
             domain_path,
@@ -52,7 +52,7 @@ def collect(domain_path: str, source: str, store: bool = True, requester: Option
         events = [{
             "type": "collector_error",
             "message": str(exc),
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }]
         return _create_failed_report(
             domain_path,
@@ -85,7 +85,7 @@ def collect(domain_path: str, source: str, store: bool = True, requester: Option
         events = [{
             "type": "collector_error",
             "message": str(exc),
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }]
         return _create_failed_report(
             domain_path,
@@ -121,7 +121,7 @@ def ingest_document(
     """
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     start_time = time.time()
-    requested_at = datetime.now().isoformat() + "Z"
+    requested_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     registry = DomainRegistry()
     connector = registry.get_connector(domain_path)
@@ -130,7 +130,7 @@ def ingest_document(
         events = [{
             "type": "domain_not_found",
             "message": f"Unknown domain: {domain_path}",
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }]
         return _create_failed_report(
             domain_path,
@@ -147,8 +147,8 @@ def ingest_document(
     events = [{
         "type": "document_ingested",
         "message": "Previously acquired document accepted for processing",
-        "timestamp": datetime.now().isoformat() + "Z",
-    }]
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }] if document is not None else []
 
     try:
         return _process_document(
@@ -168,7 +168,7 @@ def ingest_document(
         events.append({
             "type": "document_ingestion_error",
             "message": str(exc),
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         return _create_failed_report(
             domain_path,
@@ -205,7 +205,7 @@ def _process_document(
         events.append({
             "type": "fetch_failed" if input_mode == "connector_retrieval" else "document_missing",
             "message": "No document returned" if input_mode == "connector_retrieval" else "No document supplied",
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         return _create_failed_report(
             domain_path,
@@ -223,7 +223,7 @@ def _process_document(
         events.append({
             "type": "fetch_error" if input_mode == "connector_retrieval" else "document_error",
             "message": doc.error,
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         return _create_failed_report(
             domain_path,
@@ -243,7 +243,7 @@ def _process_document(
         events.append({
             "type": "source_not_published",
             "message": "Requested source is not present in official published-source evidence",
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         return _create_failed_report(
             domain_path,
@@ -262,7 +262,7 @@ def _process_document(
         events.append({
             "type": "empty_content",
             "message": "Document has no content",
-            "timestamp": datetime.now().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         })
         return _create_failed_report(
             domain_path,
@@ -289,13 +289,13 @@ def _process_document(
                 events.append({
                     "type": "parse_failed",
                     "message": "Parser returned None",
-                    "timestamp": datetime.now().isoformat() + "Z",
+                    "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 })
         except Exception as exc:
             events.append({
                 "type": "parse_error",
                 "message": str(exc),
-                "timestamp": datetime.now().isoformat() + "Z",
+                "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             })
 
     record_id = None
@@ -324,7 +324,7 @@ def _process_document(
             events.append({
                 "type": "store_error",
                 "message": str(exc),
-                "timestamp": datetime.now().isoformat() + "Z",
+                "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             })
 
     metadata = _report_metadata(doc)
@@ -364,7 +364,10 @@ def _document_provenance(doc: Document) -> dict:
     """Return acquisition observations exactly as supplied by the Document."""
     return {
         "id": doc.id,
+        "run_id": doc.run_id,
         "retrieved_at": doc.retrieved_at.isoformat(),
+        "encoding": doc.encoding,
+        "error": doc.error,
         "connector_id": doc.connector_id,
         "status_code": doc.status_code,
         "duration_ms": doc.duration_ms,
@@ -376,7 +379,7 @@ def _document_provenance(doc: Document) -> dict:
 def _report_metadata(doc: Document) -> dict:
     """Build report metadata while preserving Document acquisition provenance."""
     return {
-        "collected_at": datetime.now().isoformat() + "Z",
+        "collected_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "source_url": doc.source_url,
         "content_type": doc.content_type,
         "size_bytes": len(doc.content) if doc.content else 0,
@@ -408,7 +411,7 @@ def _create_failed_report(
         _report_metadata(document)
         if document is not None
         else {
-            "collected_at": datetime.now().isoformat() + "Z",
+            "collected_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "source_url": None,
             "content_type": None,
             "size_bytes": 0,
@@ -423,6 +426,9 @@ def _create_failed_report(
     if input_mode is not None:
         execution["input_mode"] = input_mode
 
+    # Preserve already supplied material even if interpretation cannot proceed.
+    preserve_document = input_mode == "pre_acquired_document" and document is not None
+
     return {
         "report_version": "1.0.0",
         "request": {
@@ -432,9 +438,9 @@ def _create_failed_report(
             "requester": requester,
         },
         "data": {
-            "raw": None,
+            "raw": document.content if preserve_document else None,
             "parsed": None,
-            "format": None,
+            "format": (document.content_type or "unknown") if preserve_document else None,
         },
         "execution": execution,
         "metadata": metadata,
